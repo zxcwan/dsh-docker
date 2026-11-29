@@ -37,6 +37,17 @@ docker compose up -d
 3. 登录：打开 `http://<宿主机IP>:8080/plugins/dsh-gateway-auth/login`，用
    `AUTH_USER` / `AUTH_PASSWORD` 登录，登录后自动带上 dsh 的启动令牌，直接进入 Web UI。
 
+### 反代后面的登录限速（可选）
+
+登录失败限速按客户端 IP 计数。默认只在**直连方是内网/本机**（`127.0.0.0/8`、
+`::1/128`、`10.0.0.0/8`、`172.16.0.0/12`、`192.168.0.0/16`、`fc00::/7`）时才采信
+`X-Forwarded-For`，且取最右侧不可信的一跳 —— 攻击者自己填一个 IP 既绕不过锁定，
+也没法把别人锁死。
+
+- 反代就在同机/内网（nginx、Lucky、Traefik 等）：不用配，默认即可。
+- 反代在别处或要收紧/放宽：用 `AUTH_TRUSTED_PROXIES` 覆盖，逗号分隔 CIDR 或 IP；
+  设成 `off` 表示谁都不信（只按 TCP 层 RemoteAddr 计数）。
+
 > 镜像包可见性：GHCR 上的包默认是 private。要么在 GitHub 包设置里改成 public
 > （Settings → Packages → dsh-docker → Change visibility），要么在部署机执行
 > `docker login ghcr.io` 并提供一个有 `read:packages` 权限的 token。

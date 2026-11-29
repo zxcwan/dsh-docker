@@ -9,6 +9,7 @@ import (
 	"net"
 	"net/http"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"time"
@@ -135,44 +136,138 @@ type attempt struct {
 	until time.Time
 }
 
-var failures sync.Map // ip -> *attempt
+var (
+	failMu   sync.Mutex // 保护 failures 里的 *attempt 字段：并发登录时计数不能丢
+	failures = map[string]*attempt{}
+)
 
-// nginx 反代时从 X-Forwarded-For 取第一个，否则用 RemoteAddr
-func clientIP(r *http.Request) string {
-	if xff := r.Header.Get("X-Forwarded-For"); xff != "" {
-		return strings.TrimSpace(strings.Split(xff, ",")[0])
+// 默认只相信「内网 / 本机」来源（含 docker bridge 网关，宿主上的反代就是从这来的）。
+// 判断依据是 TCP 层 RemoteAddr，客户端伪造不了；X-Forwarded-For 只有在这一层可信时
+// 才采信，否则任何人都能自己填一个 IP 绕过 5 次锁定，或者把别人锁死。
+// 可用 AUTH_TRUSTED_PROXIES 覆盖（逗号分隔 CIDR / IP），设成 off 表示谁都不信。
+const defaultTrustedProxies = "127.0.0.0/8,::1/128,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7"
+
+var trustedProxies = parseTrustedProxies(envTrustedProxies())
+
+func envTrustedProxies() string {
+	if v, ok := os.LookupEnv("AUTH_TRUSTED_PROXIES"); ok {
+		if strings.EqualFold(strings.TrimSpace(v), "off") {
+			return ""
+		}
+		return v
 	}
-	host, _, err := net.SplitHostPort(r.RemoteAddr)
-	if err != nil {
-		return r.RemoteAddr
-	}
-	return host
+	return defaultTrustedProxies
 }
 
-// limited 只读检查：锁定期内返回 true；不能删计数，否则永远触发不了锁定
-func limited(ip string) bool {
-	if v, ok := failures.Load(ip); ok {
-		a := v.(*attempt)
-		if time.Now().Before(a.until) {
+func parseTrustedProxies(spec string) []*net.IPNet {
+	nets := make([]*net.IPNet, 0, 8)
+	for _, item := range strings.Split(spec, ",") {
+		item = strings.TrimSpace(item)
+		if item == "" {
+			continue
+		}
+		if strings.Contains(item, "/") {
+			if _, n, err := net.ParseCIDR(item); err == nil {
+				nets = append(nets, n)
+			}
+			continue
+		}
+		ip := net.ParseIP(item)
+		if ip == nil {
+			continue
+		}
+		bits := 32
+		if ip.To4() == nil {
+			bits = 128
+		}
+		nets = append(nets, &net.IPNet{IP: ip, Mask: net.CIDRMask(bits, bits)})
+	}
+	return nets
+}
+
+func isTrustedProxy(host string) bool {
+	ip := net.ParseIP(host)
+	if ip == nil {
+		return false
+	}
+	for _, n := range trustedProxies {
+		if n.Contains(ip) {
 			return true
 		}
 	}
 	return false
 }
 
+// clientIP 返回用于限速的客户端地址。直连方不可信时只用 RemoteAddr；
+// 直连方是可信反代时，从 X-Forwarded-For 右往左取第一个不可信跳
+// （最右是最近一跳反代追加的，最左可被客户端随便伪造）。
+func clientIP(r *http.Request) string {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	if !isTrustedProxy(host) {
+		return host
+	}
+	hops := strings.Split(r.Header.Get("X-Forwarded-For"), ",")
+	for i := len(hops) - 1; i >= 0; i-- {
+		candidate := strings.TrimSpace(hops[i])
+		if candidate == "" {
+			continue
+		}
+		if net.ParseIP(candidate) == nil {
+			break // 格式不对就不猜，退回直连方
+		}
+		if isTrustedProxy(candidate) {
+			continue
+		}
+		return candidate
+	}
+	return host
+}
+
+// limited 只读检查：锁定期内返回 true；不能删计数，否则永远触发不了锁定
+func limited(ip string) bool {
+	failMu.Lock()
+	defer failMu.Unlock()
+	if a, ok := failures[ip]; ok && time.Now().Before(a.until) {
+		return true
+	}
+	return false
+}
+
 func recordFailure(ip string) {
-	v, _ := failures.LoadOrStore(ip, &attempt{})
-	a := v.(*attempt)
-	if !a.until.IsZero() && time.Now().After(a.until) {
+	failMu.Lock()
+	defer failMu.Unlock()
+	now := time.Now()
+	a := failures[ip]
+	if a == nil {
+		if len(failures) >= 4096 { // 顺手清掉早已过期的条目，避免 map 无限增长
+			for k, old := range failures {
+				if old.until.IsZero() || now.After(old.until) {
+					delete(failures, k)
+				}
+			}
+		}
+		a = &attempt{}
+		failures[ip] = a
+	}
+	if !a.until.IsZero() && now.After(a.until) {
 		// 上次锁定已过期，重新计数
 		a.until = time.Time{}
 		a.count = 0
 	}
 	a.count++
 	if a.count >= maxFailures {
-		a.until = time.Now().Add(lockTime)
+		a.until = now.Add(lockTime)
 		a.count = 0
 	}
+}
+
+func clearFailures(ip string) {
+	failMu.Lock()
+	defer failMu.Unlock()
+	delete(failures, ip)
 }
 
 // ---------- handlers ----------
@@ -231,7 +326,7 @@ func handleLogin(w http.ResponseWriter, r *http.Request) {
 		}
 
 		consumeCSRF(r.FormValue("csrf")) // 成功后消费一次性 token
-		failures.Delete(ip)
+		clearFailures(ip)
 		http.SetCookie(w, &http.Cookie{
 			Name:     cookieName,
 			Value:    newSession(),

@@ -16,10 +16,13 @@ permissions:
   packages: write   # 推送 GHCR
   actions: read     # build-push-action 的 gha 缓存
 
-# 定时任务与 push 分开成组：被延迟执行的定时构建不会取消刚推送触发的构建
+# 全部事件共用一个组：push 和 schedule 不会同时推同一批标签（:版本号 / :latest /
+# :版本号-amd64 / :版本号-arm64），否则 crane 那几条标签可能交错成混合镜像。
+# push 仍然会取消在跑的构建（新代码优先）；schedule 只排队、不取消，
+# 所以正在跑的 push 构建不会被定时任务打断。
 concurrency:
-  group: dsh-gateway-build-${{ github.event_name }}
-  cancel-in-progress: true
+  group: dsh-gateway-build
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   build:
@@ -63,6 +66,15 @@ jobs:
           fi
           echo "newest=${NEWEST:-<none>} stable=${STABLE:-<none>} alpha=${ALPHA:-<none>}"
 
+          # dsh-versions.py 在「release ∩ npm 交集为空」时只打印两个空行且退出 0，
+          # 那样会落到下面的 skip=true，工作流显示绿勾，和「确实没有新版本」无法区分，
+          # 漏版会被当成成功。这里把它变红灯（手动指定版本时 STABLE 已被覆盖，不受影响）。
+          if [ -z "$STABLE" ] && [ -z "$ALPHA" ]; then
+            echo "::error::版本探测结果为空（STABLE 和 ALPHA 都为空），无法判断是否有新版；请检查上游 release/npm 元数据或 scripts/dsh-versions.py"
+            echo "诊断：npm 已发布版本数=$(jq '.versions | length' /tmp/dsh-pack.json)，release 条数=$(jq 'length' /tmp/dsh-releases.json)"
+            exit 1
+          fi
+
           BUILD_STABLE=true
           BUILD_ALPHA=true
           if [ "${{ github.event_name }}" = "schedule" ]; then
@@ -87,6 +99,26 @@ jobs:
             echo "build_stable=$BUILD_STABLE"
             echo "build_alpha=$BUILD_ALPHA"
           } >> "$GITHUB_OUTPUT"
+
+      # 上游 engines.node 变了而镜像 Node 没跟上时，npm 只会 EBADENGINE 警告、
+      # 构建照样绿，运行时才炸。这里先比一次，红灯比白跑 20 分钟好。
+      - name: 校验 Node 版本满足 dsh 的 engines 要求
+        if: steps.check.outputs.skip != 'true'
+        env:
+          STABLE: ${{ steps.check.outputs.stable }}
+          ALPHA: ${{ steps.check.outputs.alpha }}
+          BUILD_STABLE: ${{ steps.check.outputs.build_stable }}
+          BUILD_ALPHA: ${{ steps.check.outputs.build_alpha }}
+        run: |
+          set -euo pipefail
+          for spec in "stable:$BUILD_STABLE:$STABLE" "alpha:$BUILD_ALPHA:$ALPHA"; do
+            name="${spec%%:*}"; rest="${spec#*:}"
+            build="${rest%%:*}"; version="${rest#*:}"
+            [ "$build" = "true" ] || continue
+            [ -n "$version" ] || continue
+            echo "--- $name $version ---"
+            python3 scripts/check-node-engine.py /tmp/dsh-pack.json "$version"
+          done
 
       - name: 登录 GHCR
         if: steps.check.outputs.skip != 'true'

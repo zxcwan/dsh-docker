@@ -4,7 +4,9 @@
 FROM debian:bookworm-slim AS nodebase
 
 ARG NVM_VERSION=0.40.3
-ARG NVM_NODE_VERSION=26.7.0
+# dsh 0.2.3 起 engines 要求 ^24.22.3 || >=26.13.1（0.2.2 及以前只要 >=24.9.0）。
+# 26.7.0 落在要求之外，装新版会 EBADENGINE 并可能运行时炸，所以跟到 26.13.1。
+ARG NVM_NODE_VERSION=26.13.1
 
 # libatomic1 是 Node 官方二进制的依赖
 RUN apt-get update \
