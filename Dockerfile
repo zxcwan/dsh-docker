@@ -74,6 +74,16 @@ FROM nodebase AS runtime
 # /opt/node/bin 进 PATH：docker exec 与网关 spawn 的子进程（继承容器 ENV）
 ENV PATH=/opt/node/bin:${PATH}
 
+# node/npm/npx 软链到标准 PATH 目录：compose 或面板一旦覆盖 PATH（只给系统路径），
+# 网关 spawn 的 `node` 就找不到了，容器起不来。软链让镜像对 PATH 覆盖免疫。
+# 末尾是本构建期自检：用最小系统 PATH 也必须能找到 node，否则直接构建失败
+RUN NODE_BIN="$NVM_DIR/versions/node/v${NVM_NODE_VERSION}/bin" \
+    && ln -sf "$NODE_BIN/node" /usr/local/bin/node \
+    && ln -sf "$NODE_BIN/npm" /usr/local/bin/npm \
+    && ln -sf "$NODE_BIN/npx" /usr/local/bin/npx \
+    && env -i PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin \
+         /bin/sh -c 'node --version && command -v node'
+
 # ssh 登录 shell 不继承镜像 ENV，profile.d 注入（与 nvm.sh 并列）
 RUN printf 'export PATH=/opt/node/bin:$PATH\n' > /etc/profile.d/dsh-path.sh
 
