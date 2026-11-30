@@ -183,7 +183,7 @@ GitHub Actions ([build.yml](.github/workflows/build.yml)) builds and pushes to G
 |---|---|
 | push to `main` | Build immediately (a fork needs one click on “I understand my workflows”) |
 | `workflow_dispatch` | Manual run, optionally with an explicit dsh version |
-| Schedule · 10:17 / 22:17 Beijing time | Checks twice a day and **builds only when a new dsh version exists** (minutes deliberately avoid the top of the hour to dodge Actions queueing delays) |
+| Schedule · 00:17 Beijing time (16:17 UTC) | One check a day, **builds only when a new dsh version exists**. The minute deliberately avoids the top of the hour; note that GitHub schedules in practice start 7–9.5 hours late, so it lands around 07:00–09:30 Beijing |
 
 - **Version resolution**: `scripts/dsh-versions.py` takes the newest version that is both a
   GitHub release and published to npm, ordered by real semver (`0.2.2` > `0.2.2-rc.10` >
@@ -223,8 +223,9 @@ docker-compose.yml  sample compose (admin/admin is only a sample — change it)
   `docker login ghcr.io`.
 - **Actions do not run / a push does not trigger a build**: a fork needs one click on
   “I understand my workflows, go ahead and enable them” on the Actions page.
-- **dsh says there is a new version but the image is old**: the schedule runs at 10:17 and
-  22:17 Beijing time; dispatch manually or push to the repo to build now.
+- **dsh says there is a new version but the image is old**: the schedule runs once a day
+  (queued for 00:17 Beijing) and GitHub starts it 7–9.5 hours late in practice; dispatch
+  manually or push to the repo to build now.
 - **Certificate warning on 8443**: that certificate is for debugging only — use a reverse
   proxy with a real certificate for public access.
 - **Node installed via nvm is gone after a container recreate**: it lives in the container

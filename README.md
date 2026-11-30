@@ -168,7 +168,7 @@ GitHub Actions（[build.yml](.github/workflows/build.yml)）自动构建并推�
 |---|---|
 | push `main` | 立即构建（fork 仓库需先在 Actions 页面点一次 "I understand my workflows"） |
 | `workflow_dispatch` | 手动触发，可指定 dsh 版本 |
-| 定时 · 北京时间 10:17 / 22:17 | 每天检查两次 dsh 新版本，**有新版本才构建**（分钟刻意避开整点，减少 Actions 排队延迟） |
+| 定时 · 北京时间 00:17（UTC 16:17） | 每天检查一次 dsh 新版本，**有新版本才构建**。分钟刻意避开整点；注意 GitHub 定时任务实测会晚 7~9.5 小时才启动，实际约在北京 07:00~09:30 落地 |
 
 - **版本探测**：`scripts/dsh-versions.py` 取「GitHub release ∩ npm 已发布」的最新版本，
   按真实 semver 排序（`0.2.2` > `0.2.2-rc.10` > `0.2.2-rc.5`），输出「最新（可含 alpha）」
@@ -204,8 +204,8 @@ docker-compose.yml  示例编排（admin/admin 只是示例，请自行改掉）
 - **拉镜像 401 / unauthorized**：包还是 private，改成 public，或 `docker login ghcr.io`。
 - **Actions 不跑 / push 不触发构建**：fork 仓库需要在 Actions 页面点一次
   "I understand my workflows, go ahead and enable them"。
-- **dsh 提示有新版本，但镜像还是旧的**：定时任务每天北京时间 10:17 / 22:17 各检查一次；
-  想立刻更新就手动 dispatch，或在仓库里 push 一次。
+- **dsh 提示有新版本，但镜像还是旧的**：定时任务每天只跑一次（北京 00:17 排期），
+  而且 GitHub 的 schedule 实测会晚 7~9.5 小时；想立刻更新就手动 dispatch，或在仓库里 push 一次。
 - **8443 证书警告**：自签证书只用于调试，公网请用反代 + 正式证书。
 - **容器重建后 nvm 装的 Node 丢了**：nvm 版本在容器层，重装即可（或写进自己的 Dockerfile）。
 - **改了 PATH 之后容器起不来 / 找不到 node**：镜像已把 `node`/`npm`/`npx` 软链到
