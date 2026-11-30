@@ -58,16 +58,23 @@ jobs:
           STABLE=$(sed -n 2p /tmp/dsh-versions.txt)
 
           MANUAL="${{ github.event.inputs.version }}"
+          MANUAL_ALPHA=""
           if [ -n "$MANUAL" ]; then
             if ! jq -e --arg v "$MANUAL" '.versions[$v]' /tmp/dsh-pack.json >/dev/null; then
               echo "指定的 $MANUAL 不是已发布到 npm 的版本"; exit 1
             fi
-            NEWEST="$MANUAL"
-            STABLE="$MANUAL"
+            case "$MANUAL" in
+              # 手动指定 alpha：只走 ALPHA 通道，绝不碰 :latest（原先会写进 STABLE，
+              # 等于把 latest 指到预发布版，和「alpha 不动 latest」的规则冲突）
+              *alpha*) MANUAL_ALPHA="$MANUAL"; NEWEST="$MANUAL"; STABLE="" ;;
+              *)       NEWEST="$MANUAL"; STABLE="$MANUAL" ;;
+            esac
           fi
 
           ALPHA=""
-          if [ -n "$NEWEST" ] && [ "$NEWEST" != "$STABLE" ]; then
+          if [ -n "$MANUAL_ALPHA" ]; then
+            ALPHA="$MANUAL_ALPHA"
+          elif [ -n "$NEWEST" ] && [ "$NEWEST" != "$STABLE" ]; then
             case "$NEWEST" in *alpha*) ALPHA="$NEWEST" ;; esac
           fi
           echo "newest=${NEWEST:-<none>} stable=${STABLE:-<none>} alpha=${ALPHA:-<none>}"
@@ -303,7 +310,8 @@ jobs:
             TABLE=$(printf '%s' "$HISTORY" | jq -r 'reverse[] | "| \(.at[0:16]|sub("T";" ")) | `\(.digest[0:19])…` | `\(.commit)` | [日志](\(.run)) |"')
             DETAILS=$(printf '%s' "$HISTORY" | jq -r 'reverse[] | "<details><summary>\(.at[0:16]|sub("T";" ")) · `\(.digest[0:19])…` · `\(.commit)`</summary>\n\n\(.commits|join("\n")|gsub("<";"&lt;")|gsub(">";"&gt;"))\n\n</details>"')
 
-            {
+            # 正文渲染成函数：超过长度上限时要能原地重渲染（Release 正文上限 125k 字节）
+            render_body() {
               echo "## 镜像"
               echo ""
               if [ "$IS_STABLE" = "true" ]; then
@@ -335,7 +343,20 @@ jobs:
               echo "## 每次构建的改动"
               echo ""
               echo "$DETAILS"
-            } > /tmp/release.md
+            }
+
+            render_body > /tmp/release.md
+            local SIZE; SIZE=$(wc -c < /tmp/release.md)
+            # Release 正文硬上限 125k 字节；20 条历史 × 每条最多 20 行 commit 会逼近它，
+            # 超过 100k 就把历史砍到最近 10 条再渲染一次。
+            if [ "$SIZE" -gt 100000 ]; then
+              echo "$V: 正文 ${SIZE} 字节 > 100k，构建历史砍到最近 10 条"
+              HISTORY=$(printf '%s' "$HISTORY" | jq -c '.[-10:]')
+              TABLE=$(printf '%s' "$HISTORY" | jq -r 'reverse[] | "| \(.at[0:16]|sub("T";" ")) | `\(.digest[0:19])…` | `\(.commit)` | [日志](\(.run)) |"')
+              DETAILS=$(printf '%s' "$HISTORY" | jq -r 'reverse[] | "<details><summary>\(.at[0:16]|sub("T";" ")) · `\(.digest[0:19])…` · `\(.commit)`</summary>\n\n\(.commits|join("\n")|gsub("<";"&lt;")|gsub(">";"&gt;"))\n\n</details>"')
+              render_body > /tmp/release.md
+              echo "$V: 重渲染后 $(wc -c < /tmp/release.md) 字节"
+            fi
 
             local args=(--title "$V" --notes-file /tmp/release.md)
             case "$V" in *rc*|*alpha*) args+=(--prerelease) ;; esac

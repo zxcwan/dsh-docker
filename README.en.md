@@ -120,6 +120,8 @@ docker compose pull && docker compose up -d
 - A pinned version tag is not moved by `pull`; switch back to `:latest` once you are satisfied
 - Only *an earlier build of the same dsh version* has no tag of its own (the tag is overwritten);
   that one case needs a digest, and each release records it in its “Build history” table
+- **Digest rollback only works for 30 days**: the monthly prune deletes digests no tag references
+  any more. For long-term rollback use a version tag (e.g. `0.2.2-rc.5`)
 
 ## Viewing the configuration file: `/config`
 

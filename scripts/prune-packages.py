@@ -189,6 +189,9 @@ def main():
         print(f"  删 {digest[:19]}… ({created}) → HTTP {status}{'' if ok else ' ' + str(body)[:120]}")
         failed += 0 if ok else 1
     print(f"\n完成：成功 {len(doomed) - failed}，失败 {failed}")
+    if failed:
+        # 有任何一条删不掉就以非零退出，别让工作流顶着绿勾骗人
+        sys.exit(f"有 {failed} 条版本删除失败，请查看上面的 HTTP 状态码")
 
 
 if __name__ == "__main__":
