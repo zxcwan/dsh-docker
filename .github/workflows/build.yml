@@ -281,6 +281,16 @@ jobs:
             echo ""
             echo "<!-- digest:${DIGEST} -->"
             echo ""
+            echo "## 拉取"
+            echo ""
+            echo '```sh'
+            echo "docker pull $REPO:$VERSION    # 或 $REPO:latest"
+            echo '```'
+            echo ""
+            echo "- 单架构标签：\`$VERSION-amd64\`、\`$VERSION-arm64\`"
+            echo "- 镜像详情/历史/所有 digest：[GHCR 包页面](https://github.com/${{ github.repository }}/pkgs/container/dsh-docker)"
+            echo "- 升级：compose 里保持 \`:latest\`，然后 \`docker compose pull && docker compose up -d\`"
+            echo ""
             echo "## 改动"
             echo ""
             echo "$COMMITS"
