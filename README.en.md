@@ -63,9 +63,9 @@ automatically, so you land in the web UI without pasting a `?token=…` URL by h
 | `latest` | Always the newest **non-alpha** dsh version (the one your compose file uses) |
 | `<dsh version>`, e.g. `0.2.2-rc.5` | Image for that dsh version |
 | `<dsh version>-amd64` / `-arm64` | Per-platform manifests behind the multi-arch index |
-| `<dsh version>-N`, e.g. `0.2.2-rc.5-3` | Rebuild of the same dsh version (gateway changes produce new images too) |
 
-Alpha versions only get a version tag and never move `latest`.
+Alpha versions only get a version tag and never move `latest`. A rebuild within the same dsh
+version overwrites the tag; older digests stay pullable by digest (see “Upgrade and rollback”).
 
 ## Upgrade and rollback
 
@@ -189,9 +189,12 @@ GitHub Actions ([build.yml](.github/workflows/build.yml)) builds and pushes to G
   GitHub release and published to npm, ordered by real semver (`0.2.2` > `0.2.2-rc.10` >
   `0.2.2-rc.5`), and prints both “newest (alpha included)” and “newest non-alpha”, the latter
   driving `latest`.
-- **Automatic releases**: after each successful build the image digest is compared; unchanged
-  content is skipped, otherwise tags/releases `<version>`, `<version>-2`, `<version>-3`… are
-  created (`rc`/`alpha` marked as prerelease).
+- **Automatic releases**: **one release per dsh version** (the tag is the version number,
+  `rc`/`alpha` marked prerelease). A rebuild does not add an entry — it updates that release:
+  refresh the digest, append the build to a “Build history” table, and keep **that build's
+  commit list** inside a collapsible “Changes per build” section, so entries never pile up and
+  no commit list is lost. An unchanged digest (pure re-run) does nothing. Alpha versions get
+  releases too.
 - **Build guards**: the gateway stage runs `go test ./...`; a dsh `engines.node` mismatch fails
   the build; `node` is re-verified with a minimal system `PATH`.
 

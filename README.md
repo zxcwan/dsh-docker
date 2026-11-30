@@ -60,9 +60,9 @@ docker compose up -d
 | `latest` | 始终指向**最新非 alpha** 的 dsh 版本（即 compose 里用的那个） |
 | `<dsh版本>`，如 `0.2.2-rc.5` | 该 dsh 版本对应的镜像 |
 | `<dsh版本>-amd64` / `-arm64` | 各平台 manifest（多架构索引的下层） |
-| `<dsh版本>-N`，如 `0.2.2-rc.5-3` | 同一个 dsh 版本的重建（网关改动也会产生新镜像） |
 
-alpha 版本**只打版本号**，不会动 `latest`。
+alpha 版本**只打版本号**，不会动 `latest`。同一个 dsh 版本内的重建会覆盖同名标签，
+旧 digest 仍可按 digest 拉取（见「升级与回滚」）。
 
 ## 升级与回滚
 
@@ -173,8 +173,10 @@ GitHub Actions（[build.yml](.github/workflows/build.yml)）自动构建并推�
 - **版本探测**：`scripts/dsh-versions.py` 取「GitHub release ∩ npm 已发布」的最新版本，
   按真实 semver 排序（`0.2.2` > `0.2.2-rc.10` > `0.2.2-rc.5`），输出「最新（可含 alpha）」
   与「最新非 alpha」两条线，后者驱动 `latest`。
-- **自动 release**：每次成功构建后比对镜像 digest，内容没变就跳过；变了就建
-  `<版本>`、`<版本>-2`、`<版本>-3`… 的 tag 与 Release（`rc` / `alpha` 标 prerelease）。
+- **自动 Release**：**每个 dsh 版本只保留一条**（tag 就是版本号，`rc` / `alpha` 标 prerelease）。
+  同版本重建不新建条目，只更新这条 Release：刷新镜像 digest，把本次构建追加到「构建历史」表，
+  并把**本次构建的 commit 清单**折叠保留在「每次构建的改动」里——条目不会变多，改动一条都不丢。
+  digest 没变（纯重跑）则什么都不做。alpha 版本同样发 Release。
 - **构建自检**：网关阶段跑 `go test ./...`；Node 版本不满足 dsh 的 engines 要求直接失败；
   `node` 是否可执行会用最小系统 PATH 再验一次。
 
