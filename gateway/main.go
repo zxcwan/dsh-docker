@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	_ "embed" // go:embed 所需
 	"flag"
 	"io"
@@ -10,6 +11,8 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"regexp"
+	"strings"
 	"syscall"
 	"time"
 
@@ -121,7 +124,10 @@ func supervise(sigCh <-chan os.Signal, backendURL *url.URL) {
 		launchTokens.reset() // 旧进程令牌对新进程无效
 		cmd := exec.Command("node", args...)
 		cmd.Dir = *workDir // dsh 的 cwd：工作区根目录（ssh 走 HOME=/root/.ssh，不受 cwd 影响）
-		cmd.Stdout = io.MultiWriter(os.Stdout, launchTokens)
+		cmd.Env = childEnv()
+		// 日志走打码 writer：容器日志里不该出现启动令牌，但 launchTokenSink 必须
+		// 拿到原样字节才能解析，两者因此分开接
+		cmd.Stdout = io.MultiWriter(&tokenMaskWriter{w: os.Stdout}, launchTokens)
 		cmd.Stderr = os.Stderr
 		if err := cmd.Start(); err != nil {
 			log.Fatalf("启动 dsh web 失败: %v", err)
@@ -147,4 +153,58 @@ func supervise(sigCh <-chan os.Signal, backendURL *url.URL) {
 			}
 		}
 	}
+}
+
+// childEnv 给 dsh 子进程准备环境：继承全部，只剔除「只属于网关」的凭据。
+// 刻意用黑名单而不是白名单——compose 里给 dsh 配的 DEEPSEEK_API_KEY、代理、
+// 时区、PATH/HOME 等必须原样透传，白名单会把它们一起清掉。
+// 剔掉的三个变量只有网关自己用：AUTH_USER/AUTH_PASSWORD 是登录凭据（明文密码
+// 不该进子进程），AUTH_TRUSTED_PROXIES 是网关的限速/取 IP 配置。
+func childEnv() []string {
+	env := os.Environ()
+	out := make([]string, 0, len(env))
+	for _, kv := range env {
+		i := strings.IndexByte(kv, '=')
+		if i <= 0 {
+			out = append(out, kv)
+			continue
+		}
+		switch kv[:i] {
+		case "AUTH_USER", "AUTH_PASSWORD", "AUTH_TRUSTED_PROXIES":
+			continue
+		}
+		out = append(out, kv)
+	}
+	return out
+}
+
+// tokenMaskWriter 把子进程 stdout 里的 dsh 启动令牌打码后再写容器日志
+// （`?token=xxx` → `?token=***`）。按行缓冲：启动 URL 是整行输出，跨 Write
+// 边界拼接会把令牌切断导致漏打码，所以攒到换行再输出。
+type tokenMaskWriter struct {
+	w   io.Writer
+	buf []byte
+}
+
+var tokenParamRe = regexp.MustCompile(`(token=)[^\s&"'<>]+`)
+
+func (m *tokenMaskWriter) Write(p []byte) (int, error) {
+	m.buf = append(m.buf, p...)
+	for {
+		i := bytes.IndexByte(m.buf, '\n')
+		if i < 0 {
+			break
+		}
+		if _, err := m.w.Write(tokenParamRe.ReplaceAll(m.buf[:i+1], []byte("${1}***"))); err != nil {
+			return len(p), err
+		}
+		m.buf = m.buf[i+1:]
+	}
+	if len(m.buf) > 64*1024 { // 无换行的超长输出：直接打码输出，避免无限攒内存
+		if _, err := m.w.Write(tokenParamRe.ReplaceAll(m.buf, []byte("${1}***"))); err != nil {
+			return len(p), err
+		}
+		m.buf = m.buf[:0]
+	}
+	return len(p), nil
 }

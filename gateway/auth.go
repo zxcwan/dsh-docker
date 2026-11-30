@@ -31,8 +31,7 @@ const (
 
 	manifestPath = "/manifest.webmanifest" // 浏览器无凭据抓取的 PWA 元数据
 
-	// dsh 的数据面前缀：认证只保护这两个（见 main 的路由注册），页面壳与静态资源公开
-	apiPrefix     = "/api/"
+	// 网关自留路径挂在 /plugins/ 下，避开 dsh 真实插件包名（见 loginPath/logoutPath）
 	pluginsPrefix = "/plugins/"
 )
 
@@ -352,28 +351,19 @@ func handleLogout(w http.ResponseWriter, r *http.Request) {
 	redirectLogin(w, r, "", "")
 }
 
-// 认证中间件：数据面（/api、/plugins）与页面导航请求需会话，否则 302 登录页。
-// 浏览器资源请求公开——它们不带 cookie 也能加载，无需维护资源名单。
-// 判定按 Sec-Fetch 头反转：默认需会话，只有明确是资源请求才公开。两条坑：
-// 1) ES module 脚本的 Sec-Fetch-Mode 也是 "navigate"（标准行为），须用
-//    Sec-Fetch-Dest 区分：script/style/empty 是资源公开放行；
-// 2) 无 Sec-Fetch 头（非浏览器环境/降级）若默认公开，未登录用户会拿到壳
-//    页面却拿不到 bundle，困在 "Failed to load plugins" 死局——必须走登录页。
-// 两次事故（2026-08）。资源判定是黑名单式的（任何非空非 navigate 的 mode 都
-// 算资源模式），新增 fetch 模式会自然落入公开侧，收紧枚举是另一次行为变更。
+// 认证中间件：**除精确白名单外一律要求会话**，没有会话就 302 登录页。
+//
+// 曾经按 Sec-Fetch-Mode / Sec-Fetch-Dest 放行「资源请求」，这是错的：这些头
+// 只是浏览器的自愿声明，curl/脚本可以任意伪造——`curl -H 'Sec-Fetch-Mode: cors'`
+// 就能跳过整层认证去读 /config，甚至拿到含 dsh 启动令牌的 302（首页 401 会被
+// 改写成 /?token=…）。而正常浏览器发起同源子资源请求本来就会带 cookie，
+// 不需要为它们开洞，所以整段 Sec-Fetch 判定删除。
+//
+// 唯一的例外是 PWA manifest：浏览器以「无凭据」方式抓它（不带 cookie），
+// 被 302 到登录页后会把 HTML 当 manifest 解析报语法错，只能按精确路径放行。
 func requireAuth(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		dataPlane := strings.HasPrefix(r.URL.Path, apiPrefix) || strings.HasPrefix(r.URL.Path, pluginsPrefix)
-		mode, dest := r.Header.Get("Sec-Fetch-Mode"), r.Header.Get("Sec-Fetch-Dest")
-		resourceMode := mode != "" && mode != "navigate"
-		resourceDest := dest == "script" || dest == "style" || dest == "empty" || dest == "manifest"
-		// PWA manifest 由浏览器以「无凭据」方式抓取（不带 cookie），
-		// 被 302 到登录页后浏览器会把 HTML 当 manifest 解析并报语法错，直接放行。
 		if r.URL.Path == manifestPath {
-			next.ServeHTTP(w, r)
-			return
-		}
-		if !dataPlane && (resourceMode || resourceDest) {
 			next.ServeHTTP(w, r)
 			return
 		}

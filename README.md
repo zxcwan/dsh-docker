@@ -157,9 +157,8 @@ dsh 设置里的「打开配置文件」是在**服务器本机**调系统编辑
   - 反代在别处或要收紧/放宽：用 `AUTH_TRUSTED_PROXIES` 覆盖（逗号分隔 CIDR / IP），
     设成 `off` 表示谁都不信，只按 TCP 层 `RemoteAddr` 计数。
 
-> **镜像包可见性**：GHCR 上的包默认 private。要么在包设置里改成 public
-> （Settings → Packages → dsh-docker → Change visibility），要么在部署机
-> `docker login ghcr.io` 并提供一个有 `read:packages` 权限的 token。
+> **镜像包可见性**：本仓库的包**已经是 public**——`docker pull` 不需要登录、
+> 也不需要任何 token。访问异常先查镜像名拼写与网络（见「常见问题」）。
 
 ## 工作原理
 
@@ -234,7 +233,10 @@ docker-compose.yml  示例编排（admin/admin 只是示例，请自行改掉）
 
 ## 常见问题
 
-- **拉镜像 401 / unauthorized**：包还是 private，改成 public，或 `docker login ghcr.io`。
+- **拉镜像 401 / unauthorized**：包本身是 public，不需要 token。按顺序查：
+  ① 镜像名拼写（`ghcr.io/zxcwan/dsh-docker`，别写成 `docker.io/...` 或漏掉 `ghcr.io`）；
+  ② 网络/代理能不能到 `ghcr.io`（`curl -I https://ghcr.io/v2/`）；
+  ③ GHCR 自己的状态（[githubstatus](https://www.githubstatus.com/)）。
 - **Actions 不跑 / push 不触发构建**：fork 仓库需要在 Actions 页面点一次
   "I understand my workflows, go ahead and enable them"。
 - **dsh 提示有新版本，但镜像还是旧的**：定时任务每天只跑一次（北京 00:17 排期），

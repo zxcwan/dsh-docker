@@ -171,9 +171,9 @@ loopback callback origins** (even after relaxing the check inside dsh, the platf
   - Proxy elsewhere, or you want it stricter/looser: override `AUTH_TRUSTED_PROXIES`
     (comma-separated CIDRs/IPs); `off` trusts nobody and counts by TCP `RemoteAddr` only.
 
-> **Package visibility**: GHCR packages default to private. Either switch the package to
-> public (Settings → Packages → dsh-docker → Change visibility), or run
-> `docker login ghcr.io` on the host with a token that has `read:packages`.
+> **Package visibility**: this repository's package is **public** — `docker pull` needs
+> no login and no token. If access fails, check the image name and your network first
+> (see the FAQ).
 
 ## How it works
 
@@ -254,8 +254,11 @@ docker-compose.yml  sample compose (admin/admin is only a sample — change it)
 
 ## FAQ
 
-- **Pull returns 401 / unauthorized**: the package is private — make it public, or
-  `docker login ghcr.io`.
+- **Pull returns 401 / unauthorized**: the package is public and needs no token. Check,
+  in order: (1) the image name (`ghcr.io/zxcwan/dsh-docker` — not `docker.io/...`, and
+  don't drop `ghcr.io`); (2) that your network/proxy reaches `ghcr.io`
+  (`curl -I https://ghcr.io/v2/`); (3) GHCR's own status
+  ([githubstatus](https://www.githubstatus.com/)).
 - **Actions do not run / a push does not trigger a build**: a fork needs one click on
   “I understand my workflows, go ahead and enable them” on the Actions page.
 - **dsh says there is a new version but the image is old**: the schedule runs once a day

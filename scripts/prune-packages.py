@@ -21,6 +21,7 @@ import argparse
 import datetime as dt
 import json
 import os
+import re
 import subprocess
 import sys
 import urllib.error
@@ -76,34 +77,48 @@ def registry_token(repo):
         return json.load(r)["token"]
 
 
+DIGEST_RE = re.compile(r"sha256:[0-9a-f]{64}")
+
+
 def manifest(repo, ref, token):
-    """返回 (digest, manifest json)。用 curl 是为了稳，复合 Accept 头走 requests 偶发 404。"""
+    """返回 (digest, manifest json)。
+
+    必须 fail-closed：curl 加 --fail，让 404/403/429 变成非零退出，而不是把错误
+    JSON 当 manifest 用（否则该标签的 digest 会从 keep 集合里漏掉，进而误删仍被
+    引用的无标签版本）。digest 也要校验格式，空值/怪值一律报错。
+    """
     tmp_h, tmp_b = "/tmp/_hdr.txt", "/tmp/_body.json"
-    subprocess.run(
-        ["curl", "-sS", "-D", tmp_h, "-o", tmp_b,
-         "-H", "Authorization: Bearer " + token, "-H", "Accept: " + ACCEPT,
-         f"https://ghcr.io/v2/{repo}/manifests/{ref}"],
-        check=True,
-    )
+    try:
+        subprocess.run(
+            ["curl", "-sS", "--fail", "--max-time", "30", "-D", tmp_h, "-o", tmp_b,
+             "-H", "Authorization: Bearer " + token, "-H", "Accept: " + ACCEPT,
+             f"https://ghcr.io/v2/{repo}/manifests/{ref}"],
+            check=True,
+        )
+    except subprocess.CalledProcessError as exc:
+        # 不把整条命令行写进异常：里面有 registry bearer token（会进 Actions 日志）
+        raise RuntimeError(f"{ref}: 拉取 manifest 失败（curl 退出 {exc.returncode}）") from None
     digest = ""
     with open(tmp_h, encoding="utf-8", errors="replace") as fh:
         for line in fh:
             if line.lower().startswith("docker-content-digest:"):
                 digest = line.split(":", 1)[1].strip()
+    if not DIGEST_RE.fullmatch(digest):
+        raise RuntimeError(f"{ref}: docker-content-digest 非法或缺失（{digest!r}）")
     with open(tmp_b, encoding="utf-8") as fh:
         return digest, json.load(fh)
 
 
 def referenced_digests(repo, tags):
-    """标签本身 + 索引下的平台 manifest，全部必须保留。"""
+    """标签本身 + 索引下的平台 manifest，全部必须保留。
+
+    任何一个标签读失败都直接抛错退出（fail-closed）：keep 集合缺一条，就可能删掉
+    仍被引用的 digest，把别人的 :latest 弄坏——宁可这次不清理。
+    """
     token = registry_token(repo)
     keep, seen = set(), {}
     for tag in sorted(tags):
-        try:
-            digest, man = manifest(repo, tag, token)
-        except Exception as exc:  # noqa: BLE001
-            print(f"  ! 读不到 {tag}: {exc}", file=sys.stderr)
-            continue
+        digest, man = manifest(repo, tag, token)
         kids = [m["digest"] for m in man.get("manifests", [])]
         seen[tag] = (digest, kids)
         keep.add(digest)
@@ -135,7 +150,10 @@ def main():
                        for t in (v.get("metadata") or {}).get("container", {}).get("tags", [])})
     print(f"版本记录 {len(versions)} 条，涉及标签 {len(all_tags)} 个: {' '.join(all_tags)}")
 
-    keep, seen = referenced_digests(args.repo, all_tags)
+    try:
+        keep, seen = referenced_digests(args.repo, all_tags)
+    except Exception as exc:  # noqa: BLE001
+        sys.exit(f"读取标签 manifest 失败，放弃本次清理（fail-closed）: {exc}")
     print(f"必须保留的 digest {len(keep)} 个（标签索引 + 其平台 manifest）")
 
     cutoff = dt.datetime.utcnow() - dt.timedelta(days=args.keep_days)
