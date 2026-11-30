@@ -93,6 +93,11 @@ RUN apt-get update \
     && rm -rf /var/lib/apt/lists/*
 
 COPY --from=build /opt/node/lib/node_modules /opt/node/lib/node_modules
+
+# 设置里的「打开配置文件」按钮走的是服务器端 xdg-open，容器里必然失败；
+# 构建期把它改成打开网关的只读页 /config（目标串不匹配则构建失败，见脚本注释）
+COPY scripts/patch-settings-document.mjs /usr/local/bin/patch-settings-document.mjs
+RUN node /usr/local/bin/patch-settings-document.mjs
 # npm 全局包的 bin 链接（dsh、pnpm）在 /opt/node/bin，漏拷则容器内 dsh 命令缺失
 COPY --from=build /opt/node/bin /opt/node/bin
 COPY --from=gateway-build /out/dsh-gateway /opt/dsh-gateway
