@@ -39,6 +39,21 @@ func TestMaskSecretsKeyValueLines(t *testing.T) {
 	}
 }
 
+// 键名里只是"含"敏感词、并不以它结尾的，不该打码（否则 apiKeyEnv 和
+// maxOutputTokens 会被误伤，前者看不到变量名、后者看不到数值）。
+func TestMaskKeepsNonSecretLookalikes(t *testing.T) {
+	in := "    apiKeyEnv: WAW_API_KEY\n    maxOutputTokens: 512\n    token: real-secret-1234\n"
+	got := maskSecrets(in)
+	for _, keep := range []string{"apiKeyEnv: WAW_API_KEY", "maxOutputTokens: 512"} {
+		if !strings.Contains(got, keep) {
+			t.Fatalf("%q 不该被打码: %q", keep, got)
+		}
+	}
+	if strings.Contains(got, "real-secret-1234") {
+		t.Fatalf("token 值未打码: %q", got)
+	}
+}
+
 func TestMaskSecretsIdempotent(t *testing.T) {
 	once := maskSecrets("  apiKey: abcdefgh\n  key2: sk-714f9c3a2b1d\n")
 	twice := maskSecrets(once)

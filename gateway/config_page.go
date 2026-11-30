@@ -27,8 +27,8 @@ const maxConfigBytes = 512 * 1024
 var (
 	// sk-xxxxx 形式的密钥（含 sk- 前缀保留前 4 位，便于你自己认出是哪把 key）
 	skPattern = regexp.MustCompile(`sk-[A-Za-z0-9_-]{4,}\*{0,4}`) // 末尾 * 一并吃进来，保证重复打码不变
-	// apiKey / token / secret / password / authorization / cookie 之类的键值
-	kvPattern = regexp.MustCompile(`(?i)^(\s*-?\s*[\w.]*(?:api_?key|token|secret|password|authorization|cookie)[\w]*\s*:\s*)("?)(\S.*?)("?)\s*$`)
+	// 敏感词必须落在键名结尾：apiKey/promptApiKey 打码，apiKeyEnv(变量名)与 maxOutputTokens 不打码
+	kvPattern = regexp.MustCompile(`(?i)^(\s*-?\s*[\w.]*(?:api_?key|token|secret|password|passwd|authorization|cookie)\s*:\s*)("?)(\S.*?)("?)\s*$`)
 )
 
 // maskSK 把 sk-abcdef123456 变成 sk-abcd****（保留 4 位便于辨认是哪把 key）；
