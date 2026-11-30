@@ -6,8 +6,13 @@ name: 清理 GHCR 旧镜像版本
 #   · 被这些标签索引引用的平台 manifest
 #   · 最近 keep_days 天内产生的版本
 # 用仓库自带的 GITHUB_TOKEN 执行（packages: write），不需要额外 PAT。
+# 触发方式：
+#   · 每月自动跑一次（cron，自动真删，保留最近 30 天）
+#   · 手动 dispatch（默认 dry-run，只列清单）
 
 on:
+  schedule:
+    - cron: '17 19 1 * *'   # 每月 1 号 UTC 19:17（北京 2 号 03:17；实测会晚几小时）
   workflow_dispatch:
     inputs:
       dry_run:
@@ -33,8 +38,13 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
-          if [ "${{ inputs.dry_run }}" = "true" ]; then
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "定时触发：自动清理，保留最近 30 天"
+            python3 scripts/prune-packages.py --apply --keep-days 30
+          elif [ "${{ inputs.dry_run }}" = "true" ]; then
+            echo "手动触发：dry-run，只列清单"
             python3 scripts/prune-packages.py --dry-run --keep-days "${{ inputs.keep_days }}"
           else
-            python3 scripts/prune-packages.py --apply   --keep-days "${{ inputs.keep_days }}"
+            echo "手动触发：真删，keep_days=${{ inputs.keep_days }}"
+            python3 scripts/prune-packages.py --apply --keep-days "${{ inputs.keep_days }}"
           fi
