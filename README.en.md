@@ -14,6 +14,26 @@ and carries a set of stability and usability fixes for the gateway.
 > In one line: **`docker compose up -d`, and a dsh web UI that only listens on loopback
 > becomes a service you can reach remotely with authentication.**
 
+## Quick links
+
+| Where | Link |
+|---|---|
+| Container package (all tags, architectures, digests) | [GHCR · dsh-docker](https://github.com/zxcwan/dsh-docker/pkgs/container/dsh-docker) |
+| **Changelog / build records** | [Releases](https://github.com/zxcwan/dsh-docker/releases) — one entry per dsh version, listing the commits behind every build |
+| CI build logs | [Actions](https://github.com/zxcwan/dsh-docker/actions) |
+| Gateway source | [`gateway/`](gateway/) ([changes vs upstream](#changes-relative-to-upstream)) |
+
+**Available version tags**
+
+| Tag | Pull | Notes |
+|---|---|---|
+| `0.2.2-rc.5` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.2-rc.5` | Current stable line, `:latest` points here · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.2-rc.5) |
+| `0.2.3-alpha.3` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.3` | Prerelease (never becomes `:latest`) · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.3-alpha.3) |
+| `0.2.3-alpha.2` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.2` | Earlier prerelease; image only, no release entry |
+
+> Each version also has `-amd64` / `-arm64` single-architecture tags (the layers under the
+> multi-arch index); you normally never pull those directly.
+
 ## Quick start
 
 ```yaml
@@ -73,18 +93,33 @@ version overwrites the tag; older digests stay pullable by digest (see “Upgrad
 docker compose pull && docker compose up -d
 ```
 
-Check what you are running:
+Check exactly which build you are running:
 
 ```sh
-docker compose ps                       # image tag
-docker inspect -f '{{.Config.Image}}' <container>
+docker compose ps                                # image tag
+docker inspect -f '{{.Config.Image}}' <container>  # full reference, digest included
 ```
 
-**Rollback**: pin a digest in compose and `up -d` again — old images can be kept forever:
+### Rollback
+
+Images are tagged by **dsh version**, so rolling back means switching back to the previous
+version tag:
 
 ```yaml
-image: ghcr.io/zxcwan/dsh-docker@sha256:4eaceaa0bc0a…   # last known good build
+services:
+  server:
+    # normal: image: ghcr.io/zxcwan/dsh-docker:latest
+    image: ghcr.io/zxcwan/dsh-docker:0.2.2-rc.5     # step back to the previous version tag
 ```
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+- See [available tags](#quick-links) above, or `docker pull ghcr.io/zxcwan/dsh-docker:<version>`
+- A pinned version tag is not moved by `pull`; switch back to `:latest` once you are satisfied
+- Only *an earlier build of the same dsh version* has no tag of its own (the tag is overwritten);
+  that one case needs a digest, and each release records it in its “Build history” table
 
 ## Viewing the configuration file: `/config`
 

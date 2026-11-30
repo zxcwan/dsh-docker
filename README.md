@@ -12,6 +12,25 @@
 
 > 一句话：**一个 `docker compose up -d`，把只能跑在 loopback 的 dsh Web 变成能安全远程访问的服务。**
 
+## 快速跳转
+
+| 去处 | 链接 |
+|---|---|
+| 镜像包（所有标签、架构、digest） | [GHCR · dsh-docker](https://github.com/zxcwan/dsh-docker/pkgs/container/dsh-docker) |
+| **改动记录 / 更新日志** | [Releases](https://github.com/zxcwan/dsh-docker/releases) —— 每个 dsh 版本一条，里面按次列出每次构建带进去的 commit |
+| CI 构建日志 | [Actions](https://github.com/zxcwan/dsh-docker/actions) |
+| 网关源码 | [`gateway/`](gateway/)（[相对上游的改动](#本-fork-相对上游的改动)） |
+
+**当前可用版本标签**
+
+| 版本标签 | 拉取 | 说明 |
+|---|---|---|
+| `0.2.2-rc.5` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.2-rc.5` | 最新稳定线，`:latest` 指向它 · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.2-rc.5) |
+| `0.2.3-alpha.3` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.3` | 预发布（不参与 `:latest`） · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.3-alpha.3) |
+| `0.2.3-alpha.2` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.2` | 更早的预发布，仅镜像、无 Release 条目 |
+
+> 每个版本另有 `-amd64` / `-arm64` 两个单架构标签（多架构索引的下层），一般不用手动拉。
+
 ## 快速开始
 
 ```yaml
@@ -70,18 +89,32 @@ alpha 版本**只打版本号**，不会动 `latest`。同一个 dsh 版本内�
 docker compose pull && docker compose up -d
 ```
 
-查看当前版本：
+查看当前跑的到底是哪个构建：
 
 ```sh
-docker compose ps                       # 看镜像标签
-docker inspect -f '{{.Config.Image}}' <容器名>
+docker compose ps                                # 镜像标签
+docker inspect -f '{{.Config.Image}}' <容器名>    # 完整引用（含 digest）
 ```
 
-**回滚**：把 compose 里的 `:latest` 换成具体 digest 后重新 `up -d`，旧镜像可以一直留着：
+### 回滚
+
+镜像按 **dsh 版本**打标签，回滚就是换回上一个版本的标签：
 
 ```yaml
-image: ghcr.io/zxcwan/dsh-docker@sha256:4eaceaa0bc0a…   # 上一个能用的版本
+services:
+  server:
+    # 平时：image: ghcr.io/zxcwan/dsh-docker:latest
+    image: ghcr.io/zxcwan/dsh-docker:0.2.2-rc.5     # 出问题就退到上一个版本标签
 ```
+
+```sh
+docker compose pull && docker compose up -d
+```
+
+- 可用标签见上面[版本一览](#快速跳转)，也可以用 `docker pull ghcr.io/zxcwan/dsh-docker:<版本>`
+- 钉住版本标签后 `pull` 不会被带到 `:latest`，确认稳定了再换回来
+- 只有「同一个 dsh 版本内的更早构建」没有单独标签（同名标签会被覆盖），那种情况才需要按
+  digest 取——每个 Release 的「构建历史」里都记着
 
 ## 查看配置文件：`/config`
 
