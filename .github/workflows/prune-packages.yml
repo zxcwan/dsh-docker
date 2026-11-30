@@ -1,0 +1,40 @@
+name: 清理 GHCR 旧镜像版本
+
+# GHCR 每推一次镜像就多一条版本记录，标签被覆盖后那些记录就只剩 sha256，越堆越多。
+# 这个工作流把它们列出来并（可选）删掉，但绝不碰：
+#   · 还有标签的版本（latest / 各 dsh 版本 / -amd64 / -arm64）
+#   · 被这些标签索引引用的平台 manifest
+#   · 最近 keep_days 天内产生的版本
+# 用仓库自带的 GITHUB_TOKEN 执行（packages: write），不需要额外 PAT。
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: '只列出可删的版本（不真删）'
+        type: boolean
+        default: true
+      keep_days:
+        description: '保留最近 N 天内的版本'
+        type: string
+        default: '14'
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  prune:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 列出 / 清理
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [ "${{ inputs.dry_run }}" = "true" ]; then
+            python3 scripts/prune-packages.py --dry-run --keep-days "${{ inputs.keep_days }}"
+          else
+            python3 scripts/prune-packages.py --apply   --keep-days "${{ inputs.keep_days }}"
+          fi
