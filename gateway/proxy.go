@@ -27,6 +27,14 @@ func proxyHandler(backend *url.URL) http.Handler {
 		if origin := req.Header.Get("Origin"); origin != "" {
 			req.Header.Set("Origin", originHeader)
 		}
+		// Referer 必须和 Origin 一起改写：插件按 host(Origin/Referer) == host(Host)
+		// 判同源，只改 Origin 会让反代后的请求被误判成跨站（面板轮询 403）。
+		if referer := req.Header.Get("Referer"); referer != "" {
+			if u, err := url.Parse(referer); err == nil {
+				u.Scheme, u.Host = backend.Scheme, backend.Host
+				req.Header.Set("Referer", u.String())
+			}
+		}
 		// 0.1.2 起 webserver 对 HTML 开了 gzip。只 Del 不够：Go Transport 在
 		// 头缺失时会自己补 gzip 并透明解压，上游仍压缩一轮。identity 让上游
 		// 直接出明文，ModifyResponse 才能注入 boot 条目。

@@ -67,6 +67,8 @@ func main() {
 	mux.Handle(homePath, requireAuth(proxyHandler(backendURL)))
 	// 信任插件 bundle：具体 pattern 优先于 catch-all，走会话认证
 	mux.Handle(trustPluginPath, requireAuth(http.HandlerFunc(serveTrustPlugin)))
+	// 只读配置查看页（替代 dsh 设置里那个调本机编辑器的按钮，容器里没有编辑器）
+	mux.Handle(configPath, requireAuth(http.HandlerFunc(handleConfigPage)))
 
 	log.Printf("认证用户: %s", user)
 	log.Printf("listening on %s -> %s", *listen, *backend)

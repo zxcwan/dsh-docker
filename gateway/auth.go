@@ -29,6 +29,8 @@ const (
 	logoutPath = pluginsPrefix + "dsh-gateway-auth/logout"
 	homePath   = "/" // 登录成功跳转目标（也是反代的 catch-all 根）
 
+	manifestPath = "/manifest.webmanifest" // 浏览器无凭据抓取的 PWA 元数据
+
 	// dsh 的数据面前缀：认证只保护这两个（见 main 的路由注册），页面壳与静态资源公开
 	apiPrefix     = "/api/"
 	pluginsPrefix = "/plugins/"
@@ -364,7 +366,13 @@ func requireAuth(next http.Handler) http.Handler {
 		dataPlane := strings.HasPrefix(r.URL.Path, apiPrefix) || strings.HasPrefix(r.URL.Path, pluginsPrefix)
 		mode, dest := r.Header.Get("Sec-Fetch-Mode"), r.Header.Get("Sec-Fetch-Dest")
 		resourceMode := mode != "" && mode != "navigate"
-		resourceDest := dest == "script" || dest == "style" || dest == "empty"
+		resourceDest := dest == "script" || dest == "style" || dest == "empty" || dest == "manifest"
+		// PWA manifest 由浏览器以「无凭据」方式抓取（不带 cookie），
+		// 被 302 到登录页后浏览器会把 HTML 当 manifest 解析并报语法错，直接放行。
+		if r.URL.Path == manifestPath {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if !dataPlane && (resourceMode || resourceDest) {
 			next.ServeHTTP(w, r)
 			return
