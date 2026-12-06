@@ -21,15 +21,17 @@
 | CI 构建日志 | [Actions](https://github.com/zxcwan/dsh-docker/actions) |
 | 网关源码 | [`gateway/`](gateway/)（[相对上游的改动](#本-fork-相对上游的改动)） |
 
-**当前可用版本标签**
+**当前有哪些版本？**
 
-| 版本标签 | 拉取 | 说明 |
-|---|---|---|
-| `0.2.2-rc.5` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.2-rc.5` | 最新稳定线，`:latest` 指向它 · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.2-rc.5) |
-| `0.2.3-alpha.3` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.3` | 预发布（不参与 `:latest`） · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.3-alpha.3) |
-| `0.2.3-alpha.2` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.2` | 更早的预发布，仅镜像、无 Release 条目 |
+- 稳定线：`:latest` 永远指向最新非 alpha 版本
+  → `docker pull ghcr.io/zxcwan/dsh-docker:latest`
+- 指定版本：`docker pull ghcr.io/zxcwan/dsh-docker:<dsh版本>`，版本号看
+  [Releases](https://github.com/zxcwan/dsh-docker/releases)（每个 dsh 版本一条，alpha 也发，标 prerelease）
+- 全部标签（含 `-amd64` / `-arm64` 单架构标签）：
+  [GHCR 包页面](https://github.com/zxcwan/dsh-docker/pkgs/container/dsh-docker)
 
-> 每个版本另有 `-amd64` / `-arm64` 两个单架构标签（多架构索引的下层），一般不用手动拉。
+> 这里不写死版本号：仓库每天定时构建，写死必然过期；当前有哪些版本以 Releases 和
+> GHCR 标签列表为准。
 
 ## 快速开始
 

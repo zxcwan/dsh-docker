@@ -23,16 +23,18 @@ and carries a set of stability and usability fixes for the gateway.
 | CI build logs | [Actions](https://github.com/zxcwan/dsh-docker/actions) |
 | Gateway source | [`gateway/`](gateway/) ([changes vs upstream](#changes-relative-to-upstream)) |
 
-**Available version tags**
+**Which versions exist?**
 
-| Tag | Pull | Notes |
-|---|---|---|
-| `0.2.2-rc.5` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.2-rc.5` | Current stable line, `:latest` points here · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.2-rc.5) |
-| `0.2.3-alpha.3` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.3` | Prerelease (never becomes `:latest`) · [Release](https://github.com/zxcwan/dsh-docker/releases/tag/0.2.3-alpha.3) |
-| `0.2.3-alpha.2` | `docker pull ghcr.io/zxcwan/dsh-docker:0.2.3-alpha.2` | Earlier prerelease; image only, no release entry |
+- Stable line: `:latest` always points at the newest non-alpha version
+  → `docker pull ghcr.io/zxcwan/dsh-docker:latest`
+- A specific version: `docker pull ghcr.io/zxcwan/dsh-docker:<dsh-version>` — see
+  [Releases](https://github.com/zxcwan/dsh-docker/releases) for the version list (one entry per
+  dsh version; alphas are published too, marked prerelease)
+- All tags (including the `-amd64` / `-arm64` single-architecture tags):
+  [GHCR package page](https://github.com/zxcwan/dsh-docker/pkgs/container/dsh-docker)
 
-> Each version also has `-amd64` / `-arm64` single-architecture tags (the layers under the
-> multi-arch index); you normally never pull those directly.
+> No version numbers are hard-coded here: the repo builds daily on a schedule, so a literal list
+> would go stale. Releases and the GHCR tag list are the source of truth.
 
 ## Quick start
 
